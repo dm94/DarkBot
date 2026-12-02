@@ -123,23 +123,21 @@ public class Gui extends SpriteObject implements API, eu.darkbot.api.game.other.
     }
 
     /**
-     * @return true only if the window is already in the desired state & the animation finished,
-     * false if a toggle was needed (it may still be animating) or another feature owns the ui
+     * @return true only if already visible & animation finished
      */
     public boolean show(boolean value) {
         if (value == visible && isAnimationDone()) return true;
-        if (!UiLockManager.tryAcquire(UiLockManager.Action.VISIBILITY)) return false;
+        if (!UiLockManager.tryAcquire(UiLockManager.Action.VISIBILITY, animationTime())) return false;
         showInternal(value);
         return false;
     }
 
     private void showInternal(boolean value) {
-        if (!trySetShowing(value)) return; // visibility state == value or still animating
+        if (!trySetShowing(value)) return;
 
-        // visibility state != value
         if (minimizable && toggleVisibility())
             return;
-        // closable windows can only be closed, but for now we are going to redirect to legacyToggle
+        // closable windows can only be closed
         if (!value && closable && close())
             return;
 

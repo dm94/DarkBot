@@ -4,13 +4,9 @@ import eu.darkbot.api.API;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Serializes game-ui actions between features (modules, behaviours & tasks). An
- * action is skipped
- * when another feature is acting, never queued; bot-internal code doesn't take
- * part in the lock.
- * A feature that keeps renewing its own hold is forced to yield after a while
- * when another feature
- * is waiting, so it can't monopolize the ui.
+ * Serializes game-ui actions between features (modules, behaviours & tasks). The feature
+ * taking an action holds the ui for a minimum time; later actions are skipped, never queued.
+ * A feature holding the ui continuously is forced to yield to whoever is waiting.
  */
 public class UiLockManager implements API.Singleton {
 
@@ -55,6 +51,10 @@ public class UiLockManager implements API.Singleton {
         return getInstance().acquire(action);
     }
 
+    public static boolean tryAcquire(Action action, long holdMillis) {
+        return getInstance().acquire(action, holdMillis);
+    }
+
     public static boolean run(Action action, Runnable operation) {
         return getInstance().execute(action, operation);
     }
@@ -85,32 +85,41 @@ public class UiLockManager implements API.Singleton {
     }
 
     public boolean acquire(Action action) {
+        return acquire(action, action.getHoldMillis());
+    }
+
+    public boolean acquire(Action action, long holdMillis) {
         Scope current = scope.get();
-        if (current == null) {
+        if (current == null || current.feature == null) {
             return true;
         }
 
         long now = System.nanoTime();
+        long hold = Math.max(holdMillis, action.getHoldMillis()) * 1_000_000L;
         synchronized (this) {
-            if (yieldedFeature == current.feature && now - yieldedUntil < 0)
-                return false;
-
-            if (isLocked(now) && holder != current.feature) {
-                lastContention = now;
+            if (yieldedFeature != null && now - yieldedUntil >= 0) {
+                yieldedFeature = null;
+                yieldedUntil = 0;
+            }
+            if (yieldedFeature == current.feature) {
                 return false;
             }
 
-            if (holder != current.feature || !isLocked(now)) {
+            if (isLocked(now)) {
+                if (holder != current.feature) {
+                    lastContention = now;
+                    return false;
+                }
+                if (now - holdStart >= MAX_CONTINUOUS_HOLD_MILLIS * 1_000_000L && recentlyContended(now)) {
+                    yieldLock(current.feature, now);
+                    return false;
+                }
+            } else {
                 holdStart = now;
             }
 
-            if (now - holdStart >= MAX_CONTINUOUS_HOLD_MILLIS * 1_000_000L && recentlyContended(now)) {
-                yieldLock(current.feature, now);
-                return false;
-            }
-
             holder = current.feature;
-            lockedUntil = Math.max(lockedUntil, now + action.getHoldMillis() * 1_000_000L);
+            lockedUntil = Math.max(lockedUntil, now + hold);
             return true;
         }
     }
