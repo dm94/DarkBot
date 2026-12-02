@@ -104,14 +104,13 @@ public class Gui extends SpriteObject implements API, eu.darkbot.api.game.other.
 
     @Override
     public void click(int plusX, int plusY) {
-        UiLockManager.run(UiLockManager.Action.CLICK, () -> {
-            if (visible) API.mouseClick(x + plusX, y + plusY);
-        });
+        UiLockManager.run(UiLockManager.Action.CLICK, () ->
+            API.mouseClick(x + plusX, y + plusY));
     }
 
     @Override
     public void hover(int plusX, int plusY) {
-        if (visible) API.mouseMove(x + plusX, y + plusY);
+        API.mouseMove(x + plusX, y + plusY);
     }
 
     public void moveWindow(int newX, int newY) {
