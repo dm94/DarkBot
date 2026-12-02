@@ -1,9 +1,6 @@
 package com.github.manolo8.darkbot.core.manager;
 
-import com.github.manolo8.darkbot.Main;
-import com.github.manolo8.darkbot.extensions.features.FeatureDefinition;
 import eu.darkbot.api.API;
-import eu.darkbot.api.extensions.PluginInfo;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,7 +36,7 @@ public class UiLockManager implements API.Singleton {
     private static final long YIELD_COOLDOWN_MILLIS = 30_000;
     private static final long CONTENTION_MEMORY_MILLIS = 10_000;
 
-    private static UiLockManager INSTANCE;
+    private static final UiLockManager INSTANCE = new UiLockManager();
 
     private final ThreadLocal<Scope> scope = new ThreadLocal<>();
 
@@ -49,19 +46,9 @@ public class UiLockManager implements API.Singleton {
     private long lastContention = NO_CONTENTION;
     private @Nullable Object holder;
     private @Nullable Object yieldedFeature;
-    private @Nullable Action heldAction;
 
     public static UiLockManager getInstance() {
-        UiLockManager instance = INSTANCE;
-        if (instance == null) {
-            synchronized (UiLockManager.class) {
-                if (INSTANCE == null) {
-                    INSTANCE = new UiLockManager();
-                }
-                instance = INSTANCE;
-            }
-        }
-        return instance;
+        return INSTANCE;
     }
 
     public static boolean tryAcquire(Action action) {
@@ -123,32 +110,9 @@ public class UiLockManager implements API.Singleton {
             }
 
             holder = current.feature;
-            heldAction = action;
             lockedUntil = Math.max(lockedUntil, now + action.getHoldMillis() * 1_000_000L);
             return true;
         }
-    }
-
-    public boolean isBusy() {
-        synchronized (this) {
-            if (!isLocked(System.nanoTime())) {
-                return false;
-            }
-            Scope current = scope.get();
-            return current == null || current.feature != holder;
-        }
-    }
-
-    public synchronized long getRemainingMillis() {
-        return Math.max(0, (lockedUntil - System.nanoTime()) / 1_000_000L);
-    }
-
-    public @Nullable String getHolder() {
-        return ownerName(holder);
-    }
-
-    public @Nullable Action getHeldAction() {
-        return heldAction;
     }
 
     public void forget(Object feature) {
@@ -182,23 +146,6 @@ public class UiLockManager implements API.Singleton {
         lockedUntil = 0;
         holdStart = 0;
         holder = null;
-        heldAction = null;
-    }
-
-    private static String ownerName(@Nullable Object feature) {
-        if (feature == null) {
-            return "unknown";
-        }
-        Main main = Main.INSTANCE;
-        if (main != null && main.featureRegistry != null) {
-            FeatureDefinition<?> fd = main.featureRegistry.getFeatureDefinition(feature);
-            if (fd != null) {
-                PluginInfo plugin = fd.getPluginInfo();
-                String name = fd.getClazz().getSimpleName();
-                return plugin == null ? "DarkBot/" + name : plugin.getName() + "/" + name;
-            }
-        }
-        return feature.getClass().getSimpleName();
     }
 
     public final class Scope implements AutoCloseable {
